@@ -783,6 +783,11 @@ image_generator {
   already_exists_confirm "File already exists; click again if you want to overwrite"
   browse "Browse …"
   select_output_dir "Select image output directory"
+  export_draw_file "Export draw file …"
+  export_draw_file_hover """
+    Save the camera, colors, piece filters, and image size to a file, which can be rendered with `hyperspeedcube render`.
+  """
+  draw_files "Draw files"
 }
 
 catalog {

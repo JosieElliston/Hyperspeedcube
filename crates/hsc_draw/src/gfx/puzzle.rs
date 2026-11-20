@@ -282,8 +282,12 @@ impl NdEuclidPuzzleRenderer {
             render_pass.draw(0..4, 0..1);
         }
 
-        // Create a buffer to hold the output.
-        let output_buffer_size = (width * height * 4) as wgpu::BufferAddress;
+        // Create a buffer to hold the output. Rows in the buffer must be
+        // aligned to `COPY_BYTES_PER_ROW_ALIGNMENT`, so they may be padded.
+        let unpadded_bytes_per_row = 4 * width;
+        let padded_bytes_per_row =
+            unpadded_bytes_per_row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let output_buffer_size = (padded_bytes_per_row * height) as wgpu::BufferAddress;
         let output_buffer_desc = wgpu::BufferDescriptor {
             size: output_buffer_size,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
@@ -303,7 +307,7 @@ impl NdEuclidPuzzleRenderer {
                 buffer: &output_buffer,
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(4 * width),
+                    bytes_per_row: Some(padded_bytes_per_row),
                     rows_per_image: Some(height),
                 },
             },
@@ -317,7 +321,12 @@ impl NdEuclidPuzzleRenderer {
             let _ = tx.send((|| {
                 result?;
                 let data = output_buffer_ref.slice(..).get_mapped_range()?;
-                ImageBuffer::<image::Rgba<u8>, _>::from_raw(width, height, data.to_vec())
+                let pixels = data
+                    .chunks_exact(padded_bytes_per_row as usize)
+                    .flat_map(|row| &row[..unpadded_bytes_per_row as usize])
+                    .copied()
+                    .collect();
+                ImageBuffer::<image::Rgba<u8>, _>::from_raw(width, height, pixels)
                     .ok_or_eyre("error constructing image buffer")
             })());
         });

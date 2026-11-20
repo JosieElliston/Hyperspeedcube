@@ -213,6 +213,30 @@ fn error_dialog(title: impl ToString, message: impl ToString) {
     dialog.show();
 }
 
+/// WGPU features required for puzzle rendering.
+const WGPU_REQUIRED_FEATURES: wgpu::Features = wgpu::Features::CLEAR_TEXTURE;
+
+/// Returns the WGPU limits required for puzzle rendering.
+fn wgpu_required_limits(max_texture_dimension_2d: u32) -> wgpu::Limits {
+    // Mimic `egui_wgpu::WgpuConfiguration::default()` using default WebGL2
+    // limits. This ensures that errors are caught during native
+    // development, not at runtime on a system with only OpenGL or WebGL.
+    // This way we only request the functionality that we need.
+    let mut new_limits = wgpu::Limits::downlevel_webgl2_defaults();
+    new_limits.max_texture_dimension_2d = max_texture_dimension_2d;
+
+    // Increase limits as needed for puzzle rendering.
+    new_limits.max_storage_buffers_per_shader_stage = 13; // default is 8
+    new_limits.max_compute_invocations_per_workgroup = 64; // same as default
+    new_limits.max_compute_workgroup_size_x = 64; // same as default
+    new_limits.max_compute_workgroup_size_y = 1; // default is 256
+    new_limits.max_compute_workgroup_size_z = 1; // default is 64
+    new_limits.max_storage_buffer_binding_size = 128 << 20; // 128 MiB, same as default
+    new_limits.max_compute_workgroups_per_dimension = 65535; // default is 65535
+
+    new_limits
+}
+
 fn make_wgpu_configuration() -> eframe::egui_wgpu::WgpuConfiguration {
     let mut wgpu_setup = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();
 
@@ -221,27 +245,9 @@ fn make_wgpu_configuration() -> eframe::egui_wgpu::WgpuConfiguration {
     // Request WGPU features.
     wgpu_setup.device_descriptor = std::sync::Arc::new(move |adapter| {
         let mut device_descriptor = old_device_descriptor_fn(adapter);
-        device_descriptor.required_features |= wgpu::Features::CLEAR_TEXTURE;
-
-        // Mimic `egui_wgpu::WgpuConfiguration::default()` using default WebGL2
-        // limits. This ensures that errors are caught during native
-        // development, not at runtime on a system with only OpenGL or WebGL.
-        // This way we only request the functionality that we need.
-        let mut new_limits = wgpu::Limits::downlevel_webgl2_defaults();
-        new_limits.max_texture_dimension_2d =
-            device_descriptor.required_limits.max_texture_dimension_2d;
-
-        // Increase limits as needed for puzzle rendering.
-        new_limits.max_storage_buffers_per_shader_stage = 13; // default is 8
-        new_limits.max_compute_invocations_per_workgroup = 64; // same as default
-        new_limits.max_compute_workgroup_size_x = 64; // same as default
-        new_limits.max_compute_workgroup_size_y = 1; // default is 256
-        new_limits.max_compute_workgroup_size_z = 1; // default is 64
-        new_limits.max_storage_buffer_binding_size = 128 << 20; // 128 MiB, same as default
-        new_limits.max_compute_workgroups_per_dimension = 65535; // default is 65535
-
-        device_descriptor.required_limits = new_limits;
-
+        device_descriptor.required_features |= WGPU_REQUIRED_FEATURES;
+        device_descriptor.required_limits =
+            wgpu_required_limits(device_descriptor.required_limits.max_texture_dimension_2d);
         device_descriptor
     });
 

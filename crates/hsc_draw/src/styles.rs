@@ -1,7 +1,8 @@
 use hsc_prefs::StyleColorMode;
+use serde::{Deserialize, Serialize};
 
 /// Values for how to draw a piece, depending on its style state.
-#[derive(Debug, Default, Copy, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Default, Copy, Clone, PartialEq)]
 pub struct PieceStyleValues {
     /// Sticker face opacity.
     pub face_opacity: u8, // TODO: linear or gamma??

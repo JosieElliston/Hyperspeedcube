@@ -19,18 +19,21 @@ workspace = true
 hsc_draw.workspace = true
 hsc_log.workspace = true
 hsc_prefs.workspace = true
-hypermath.workspace = true
+hypermath = { workspace = true, features = ["serde"] }
 hyperpuzzle.workspace = true
 hypuz_notation.workspace = true
 
 cgmath.workspace = true
 eyre.workspace = true
 float-ord.workspace = true
+indexmap = { workspace = true, features = ["serde"] }
 itertools.workspace = true
 log.workspace = true
 parking_lot.workspace = true
+serde.workspace = true
 smallvec.workspace = true
 web-time.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
+serde_norway.workspace = true

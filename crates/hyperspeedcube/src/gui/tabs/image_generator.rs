@@ -69,6 +69,27 @@ fn show_inner(ui: &mut egui::Ui, app: &mut App) {
         };
     });
 
+    ui.add_enabled_ui(has_active_puzzle, |ui| {
+        let r = ui
+            .button(l.export_draw_file)
+            .on_hover_text(l.export_draw_file_hover)
+            .on_disabled_hover_text(l.errors.no_active_puzzle);
+        if r.clicked() {
+            let mut dialog = rfd::FileDialog::new()
+                .add_filter(l.draw_files, &["yaml"])
+                .set_file_name(draw_file_name(&app.prefs.image_generator.filename));
+            if let Some(dir) = &app.prefs.image_generator.dir {
+                dialog = dialog.set_directory(dir);
+            }
+            if let Some(path) = dialog.save_file() {
+                *status = Some(match save_draw_file(app, &path) {
+                    Ok(()) => Status::Success,
+                    Err(e) => Status::Error(e.to_string()),
+                });
+            }
+        }
+    });
+
     ui.horizontal_wrapped(|ui| {
         if ui.button(l.browse).clicked() {
             let mut dialog = rfd::FileDialog::new().set_title(l.select_output_dir);
@@ -109,6 +130,35 @@ fn show_inner(ui: &mut egui::Ui, app: &mut App) {
     }
 
     app.prefs.needs_save |= changed;
+}
+
+/// Returns the default draw file name for an image file name, such as
+/// `out.yaml` for `out.png`.
+fn draw_file_name(image_filename: &str) -> String {
+    let stem = Path::new(image_filename)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("draw");
+    format!("{stem}.yaml")
+}
+
+fn save_draw_file(app: &mut App, path: &Path) -> Result<()> {
+    let prefs = &app.prefs;
+    let draw_file = app
+        .active_puzzle
+        .with_view(|view| {
+            hsc_view::DrawFile::from_view(
+                view,
+                prefs,
+                prefs.image_generator.width,
+                prefs.image_generator.height,
+            )
+        })
+        .flatten()
+        .ok_or_eyre("no active puzzle that supports drawing")?;
+    std::fs::write(path, serde_norway::to_string(&draw_file)?)?;
+    Ok(())
 }
 
 fn save_screenshot(app: &mut App, path: &Path) -> Result<()> {

@@ -3,6 +3,7 @@
 
 mod action;
 mod animations;
+mod draw_file;
 mod replay_event;
 mod simulation;
 mod styles;
@@ -11,6 +12,7 @@ mod view;
 
 pub use action::Action;
 use action::UndoBehavior;
+pub use draw_file::{DrawFile, DrawFileCamera, DrawFileStyleRule};
 pub use replay_event::ReplayEvent;
 pub use simulation::PuzzleSimulation;
 pub use view::{

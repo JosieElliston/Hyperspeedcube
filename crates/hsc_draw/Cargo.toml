@@ -27,6 +27,7 @@ image.workspace = true
 itertools.workspace = true
 log.workspace = true
 parking_lot.workspace = true
+serde.workspace = true
 smallvec = { workspace = true, features = ["serde"] }
 web-time.workspace = true
 wgpu.workspace = true

@@ -154,16 +154,7 @@ impl PuzzleView {
         let fallback_style = self.filters.fallback_style().clone();
         self.styles.set_base_styles(&all_pieces, fallback_style);
 
-        let main_rules = self.filters.iter_enabled_rules();
-        let fallback_rules = self
-            .filters
-            .combined_fallback_preset
-            .iter()
-            .flat_map(|f| &f.rules);
-        let rules = itertools::chain(main_rules, fallback_rules);
-
-        // Iterate in an order such that later rules override earlier ones.
-        for rule in rules.rev() {
+        for rule in self.filters.rules_by_increasing_priority() {
             let pieces = rule.set.eval(&self.puzzle());
             self.styles.set_base_styles(&pieces, rule.style.clone());
         }
@@ -449,7 +440,18 @@ impl PuzzleFiltersState {
     }
 
     /// Returns the ultimate fallback style.
-    fn fallback_style(&self) -> &Option<PresetRef> {
+    /// Returns the rules that determine the base style of each piece, ordered
+    /// such that later rules override earlier ones. Pieces not matched by any
+    /// rule use [`Self::fallback_style()`].
+    pub fn rules_by_increasing_priority(&self) -> impl Iterator<Item = &FilterRule> {
+        let main_rules = self.iter_enabled_rules();
+        let fallback_rules = self.combined_fallback_preset.iter().flat_map(|f| &f.rules);
+        itertools::chain(main_rules, fallback_rules).rev()
+    }
+
+    /// Returns the style for pieces not matched by any rule in
+    /// [`Self::rules_by_increasing_priority()`].
+    pub fn fallback_style(&self) -> &Option<PresetRef> {
         match &self.combined_fallback_preset {
             Some(p) => &p.fallback_style,
             None => &self.current.inner.fallback_style,

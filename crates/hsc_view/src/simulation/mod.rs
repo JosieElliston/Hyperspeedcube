@@ -12,7 +12,7 @@ use hyperpuzzle::prelude::*;
 use hypuz_notation::Invert;
 use itertools::Itertools;
 use nd_euclid::{NdEuclidSimState, PartialTwistDragState};
-use smallvec::smallvec;
+use smallvec::{SmallVec, smallvec};
 use web_time::{Duration, Instant};
 
 mod nd_euclid;
@@ -434,6 +434,55 @@ impl PuzzleSimulation {
     /// Returns whether there is an action available to redo.
     pub fn has_redo(&self) -> bool {
         !self.redo_stack.is_empty()
+    }
+
+    /// Undoes or redoes until exactly `n` undoable actions have been applied
+    /// since the last undo boundary (such as the scramble), skipping
+    /// animations. An undoable action is the unit of a single undo or redo,
+    /// such as a twist or a group of twists.
+    ///
+    /// `None` seeks to the end of the redo stack.
+    ///
+    /// Returns the total number of undoable actions available, or an error if
+    /// `n` exceeds it.
+    pub fn seek_to_action(&mut self, n: Option<usize>) -> eyre::Result<usize> {
+        // Redo everything to learn the total, then undo everything.
+        while self.has_redo() {
+            self.redo(true);
+        }
+        let mut total = 0;
+        while self.has_undo() {
+            self.undo(true);
+            total += 1;
+        }
+        let n = n.unwrap_or(total);
+        eyre::ensure!(
+            n <= total,
+            "action {n} is out of range; there are {total} actions"
+        );
+
+        // Count only actions, not markers such as `EndSolve`, which take a
+        // redo of their own.
+        let mut applied = 0;
+        while applied < n && self.has_redo() {
+            self.redo(true);
+            if self
+                .undo_stack
+                .last()
+                .is_some_and(|a| matches!(a.undo_behavior(), UndoBehavior::Action))
+            {
+                applied += 1;
+            }
+        }
+        // Include trailing markers when seeking to the end.
+        if n == total {
+            while self.has_redo() {
+                self.redo(true);
+            }
+        }
+
+        self.skip_twist_animations();
+        Ok(total)
     }
 
     fn undo(&mut self, is_replaying: bool) {
@@ -1101,18 +1150,34 @@ impl PuzzleSimulation {
                         hypuz_notation::Features::MAXIMAL,
                     ) {
                         Ok(node_list) => {
-                            let group = node_list
-                                .0
-                                .into_iter()
-                                .filter_map(|node| {
-                                    node.into_move().or_else(|| {
+                            // Each top-level move is its own action, and each
+                            // simple group is one action, matching how
+                            // `serialize()` writes them.
+                            for node in node_list.0 {
+                                let group: SmallVec<[Move; 1]> = match node {
+                                    hypuz_notation::Node::Move(mv) => smallvec![mv],
+                                    hypuz_notation::Node::Group(hypuz_notation::Group {
+                                        kind: hypuz_notation::common::GroupKind::Simple,
+                                        contents,
+                                        multiplier: hypuz_notation::common::Multiplier(1),
+                                    }) => contents
+                                        .0
+                                        .into_iter()
+                                        .filter_map(|node| {
+                                            node.into_move().or_else(|| {
+                                                log::error!("Unsupported twist notation");
+                                                None
+                                            })
+                                        })
+                                        .collect(),
+                                    _ => {
                                         log::error!("Unsupported twist notation");
-                                        None
-                                    })
-                                })
-                                .collect();
-                            log::trace!("Applying twist group {group:?} from {twists_str:?}");
-                            ret.replay_event(ReplayEvent::Twists(group), true);
+                                        continue;
+                                    }
+                                };
+                                log::trace!("Applying twist group {group:?} from {twists_str:?}");
+                                ret.replay_event(ReplayEvent::Twists(group), true);
+                            }
                         }
                         Err(errors) => {
                             log::error!(

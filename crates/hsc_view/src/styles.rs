@@ -198,7 +198,7 @@ impl PieceStyleState {
     }
 
     /// Returns how to draw a piece with this style state.
-    fn values(&self, prefs: &Preferences, outline_scale: f32) -> PieceStyleValues {
+    pub(crate) fn values(&self, prefs: &Preferences, outline_scale: f32) -> PieceStyleValues {
         let styles = &prefs.styles;
 
         let basic = styles.basic;

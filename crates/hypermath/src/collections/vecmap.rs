@@ -4,12 +4,13 @@ use itertools::Itertools;
 use num_traits::PrimInt;
 
 /// Map implemented using an unsorted vector with linear search.
-#[cfg_attr(feature = "serde", serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash)]
 pub struct VecMap<K, V> {
     entries: Vec<VecMapEntry<K, V>>,
 }
 
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct VecMapEntry<K, V> {
     key: K,
