@@ -6,6 +6,7 @@ use std::sync::Arc;
 use eyre::{Context, OptionExt, Result, bail, eyre};
 use hsc_draw::{GraphicsState, NdEuclidPuzzleRenderer};
 use hsc_view::{DrawFile, PuzzleSimulation};
+use hyperpuzzle::prelude::NdEuclidPuzzleStateRenderData;
 use hyperpuzzle::{CatalogId, Puzzle, PuzzleListEntry};
 use itertools::Itertools;
 use serde::Serialize;
@@ -78,6 +79,11 @@ pub(crate) enum Subcommand {
         /// all of them.
         #[arg(short, long)]
         action: Option<usize>,
+        /// Rotate the camera so that the end of the log is drawn in the solved
+        /// orientation, undoing any whole-puzzle rotation that the log ends
+        /// with. Requires every piece to end in the same orientation.
+        #[arg(long, requires = "log_file")]
+        align_to_end: bool,
         /// Output PNG file. Overwritten if it exists.
         #[arg(short, long)]
         output: PathBuf,
@@ -218,8 +224,15 @@ pub(crate) fn exec(subcommand: Subcommand) -> Result<()> {
             draw_file,
             log_file,
             action,
+            align_to_end,
             output,
-        } => render(&draw_file, log_file.as_deref(), action, &output),
+        } => render(
+            &draw_file,
+            log_file.as_deref(),
+            action,
+            align_to_end,
+            &output,
+        ),
     }
 }
 
@@ -227,6 +240,7 @@ fn render(
     draw_file_path: &Path,
     log_file_path: Option<&Path>,
     action: Option<usize>,
+    align_to_end: bool,
     output_path: &Path,
 ) -> Result<()> {
     let draw_file: DrawFile = serde_norway::from_str(
@@ -263,13 +277,36 @@ fn render(
         Some(solve) => PuzzleSimulation::deserialize(&puzzle, solve),
         None => PuzzleSimulation::new(&puzzle),
     };
+    let end_rot = if align_to_end {
+        sim.seek_to_action(None)?;
+        let render_data = sim.unwrap_render_data::<NdEuclidPuzzleStateRenderData>();
+        let mut transforms = render_data.piece_transforms.iter_values();
+        let first = transforms
+            .next()
+            .ok_or_eyre("puzzle has no pieces")?
+            .clone();
+        eyre::ensure!(
+            transforms.all(|t| t.is_equivalent_to(&first)),
+            "--align-to-end requires every piece to end in the same orientation",
+        );
+        Some(first)
+    } else {
+        None
+    };
+
     let total = sim.seek_to_action(action)?;
     log::info!(
-        "rendering after action {} of {total}",
+        "rendering after action {} of {total} (STM {})",
         action.unwrap_or(total),
+        sim.stm_count(),
     );
 
-    let draw_params = draw_file.draw_params(&sim)?;
+    let mut draw_params = draw_file.draw_params(&sim)?;
+    if let Some(end_rot) = end_rot {
+        // The camera transform is applied after the piece transforms.
+        let rot = draw_params.cam.rot() * &end_rot.reverse();
+        draw_params.cam.set_rot(rot);
+    }
 
     let gfx = headless_graphics_state()?;
     let mut renderer = NdEuclidPuzzleRenderer::new(&gfx, &puzzle)
