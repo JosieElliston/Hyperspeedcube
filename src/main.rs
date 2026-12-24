@@ -253,7 +253,7 @@ async fn run() {
                             // Only refresh the size if that is not detected
                             gfx.resize(*new_size)
                         }
-                    },
+                    }
                     WindowEvent::ScaleFactorChanged {
                         scale_factor,
                         new_inner_size,
@@ -321,12 +321,6 @@ async fn run() {
                     // Handle paste on web, which winit *should* do for us.
                     #[cfg(target_arch = "wasm32")]
                     web_workarounds.inject_paste_event(&mut egui_input);
-                    // Handle paste on desktop, which is just ... ugh.
-                    #[cfg(not(target_arch = "wasm32"))]
-                    egui_ctx
-                        .input_mut()
-                        .events
-                        .push(egui::Event::Paste(clipboard.get().unwrap_or_default()));
 
                     // Pass paste event to the application.
                     if !egui_ctx.wants_keyboard_input() {
